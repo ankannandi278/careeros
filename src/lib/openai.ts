@@ -107,15 +107,28 @@ async function completeJSON<T>(params: {
   system: string;
   user: string;
   temperature?: number;
+  schema?: Record<string, unknown>;
+  schemaName?: string;
 }): Promise<T> {
+  const responseFormat = params.schema
+    ? {
+        type: "json_schema" as const,
+        json_schema: {
+          name: params.schemaName ?? "response",
+          strict: true,
+          schema: params.schema,
+        },
+      }
+    : {
+        type: "json_object" as const,
+      };
+
   const completion = await withRetry(() =>
     getClient().chat.completions.create({
       model,
       temperature: params.temperature ?? 0.3,
 
-      response_format: {
-        type: "json_object",
-      },
+      response_format: responseFormat,
 
       messages: [
         {
@@ -223,6 +236,114 @@ export async function analyzeResume(
   targetRole?: string
 ): Promise<ResumeAnalysisResult> {
   return completeJSON<ResumeAnalysisResult>({
+    schemaName: "resume_analysis",
+
+    schema: {
+      type: "object",
+      additionalProperties: false,
+      properties: {
+        overallScore: {
+          type: "number",
+        },
+
+        atsScore: {
+          type: "number",
+        },
+
+        technicalSkillsScore: {
+          type: "number",
+        },
+
+        projectScore: {
+          type: "number",
+        },
+
+        experienceScore: {
+          type: "number",
+        },
+
+        educationScore: {
+          type: "number",
+        },
+
+        keywordScore: {
+          type: "number",
+        },
+
+        extractedSkills: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+
+        weaknesses: {
+          type: "array",
+          items: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              category: {
+                type: "string",
+              },
+
+              problem: {
+                type: "string",
+              },
+
+              whyItMatters: {
+                type: "string",
+              },
+
+              suggestedImprovement: {
+                type: "string",
+              },
+
+              exampleImprovement: {
+                type: "string",
+              },
+            },
+
+            required: [
+              "category",
+              "problem",
+              "whyItMatters",
+              "suggestedImprovement",
+              "exampleImprovement",
+            ],
+          },
+        },
+
+        missingKeywords: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+
+        formattingIssues: {
+          type: "array",
+          items: {
+            type: "string",
+          },
+        },
+      },
+
+      required: [
+        "overallScore",
+        "atsScore",
+        "technicalSkillsScore",
+        "projectScore",
+        "experienceScore",
+        "educationScore",
+        "keywordScore",
+        "extractedSkills",
+        "weaknesses",
+        "missingKeywords",
+        "formattingIssues",
+      ],
+    },
+
     system: RESUME_ANALYSIS_SYSTEM_PROMPT,
 
     user: `
