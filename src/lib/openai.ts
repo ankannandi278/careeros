@@ -110,30 +110,93 @@ async function completeJSON<T>(params: {
   schema?: Record<string, unknown>;
   schemaName?: string;
 }): Promise<T> {
-  const responseFormat = params.schema
-    ? {
-        type: "json_schema" as const,
-        json_schema: {
-          name: params.schemaName ?? "response",
-          strict: true,
-          schema: params.schema,
-        },
+  const client = getClient();
+
+  // First attempt:
+  // Use strict Structured Outputs when a schema is provided.
+  if (params.schema) {
+    try {
+      const completion = await withRetry(() =>
+        client.chat.completions.create({
+          model,
+          temperature: params.temperature ?? 0,
+
+          response_format: {
+            type: "json_schema",
+            json_schema: {
+              name: params.schemaName ?? "response",
+              strict: true,
+              schema: params.schema,
+            },
+          },
+
+          messages: [
+            {
+              role: "system",
+              content: params.system,
+            },
+            {
+              role: "user",
+              content: params.user,
+            },
+          ],
+        })
+      );
+
+      const raw = completion.choices[0]?.message?.content;
+
+      if (!raw) {
+        throw new Error("Empty response from AI model");
       }
-    : {
-        type: "json_object" as const,
-      };
 
+      try {
+        return JSON.parse(raw) as T;
+      } catch {
+        console.error("[AI] Invalid structured JSON returned by Groq:", raw);
+        throw new Error("AI model returned malformed JSON");
+      }
+    } catch (error: any) {
+      const status = error?.status;
+      const code = error?.code;
+
+      console.error("[AI] Structured output failed:", {
+        status,
+        code,
+        message: error?.message,
+        failed_generation: error?.error?.failed_generation,
+      });
+
+      // Only fallback for Groq JSON validation errors.
+      if (status !== 400 || code !== "json_validate_failed") {
+        throw error;
+      }
+
+      console.warn(
+        "[AI] Falling back to JSON Object Mode after schema validation failure."
+      );
+    }
+  }
+
+  // Fallback / normal JSON mode
   const completion = await withRetry(() =>
-    getClient().chat.completions.create({
+    client.chat.completions.create({
       model,
-      temperature: params.temperature ?? 0.3,
+      temperature: params.temperature ?? 0,
 
-      response_format: responseFormat,
+      response_format: {
+        type: "json_object",
+      },
 
       messages: [
         {
           role: "system",
-          content: params.system,
+          content: `${params.system}
+
+IMPORTANT:
+Return ONLY valid JSON.
+Do not use markdown.
+Do not wrap the JSON in code fences.
+Do not add any text before or after the JSON.`,
         },
         {
           role: "user",
@@ -354,6 +417,7 @@ Resume text:
 ${resumeText}
 """
 `,
+temperature: 0,
   });
 }
 
