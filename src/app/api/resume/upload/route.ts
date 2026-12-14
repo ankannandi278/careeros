@@ -6,6 +6,7 @@ import Profile from "@/models/Profile";
 import { extractResumeText, ResumeParseError } from "@/lib/resume-parser";
 import { analyzeResume } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const MAX_FILE_SIZE = 8 * 1024 * 1024; // 8MB
 
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest) {
     extractedText = await extractResumeText(buffer, file.name);
   } catch (err) {
     if (err instanceof ResumeParseError) return jsonError(err.message);
-    console.error("[resume/upload] extraction failed", err);
+    logSafeError("resume/upload", err, { step: "extract_text" });
     return jsonError("Failed to read the uploaded file.", 500);
   }
 
@@ -69,7 +70,7 @@ export async function POST(request: NextRequest) {
   try {
     analysisResult = await analyzeResume(extractedText, profile?.targetJobRole);
   } catch (err) {
-    console.error("[resume/upload] AI analysis failed", err);
+    logSafeError("resume/upload", err, { step: "ai_analysis" });
     return jsonError(
       "AI analysis failed. This can happen if the AI service is temporarily unavailable — please try again.",
       502

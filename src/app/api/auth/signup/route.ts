@@ -5,6 +5,7 @@ import User from "@/models/User";
 import Profile from "@/models/Profile";
 import { hashPassword, signSession, SESSION_COOKIE_OPTIONS, COOKIE_NAME } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const SignupSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters").max(100),
@@ -29,7 +30,7 @@ export async function POST(request: NextRequest) {
   try {
     await connectToDatabase();
   } catch (err) {
-    console.error("[signup] DB connection failed", err);
+    logSafeError("auth/signup", err, { step: "db_connect" });
     return jsonError("Service temporarily unavailable. Please try again shortly.", 503);
   }
 

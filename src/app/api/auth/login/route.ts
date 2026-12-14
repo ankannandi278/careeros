@@ -4,6 +4,7 @@ import { connectToDatabase } from "@/lib/db";
 import User from "@/models/User";
 import { verifyPassword, signSession, SESSION_COOKIE_OPTIONS, COOKIE_NAME } from "@/lib/auth";
 import { jsonError, jsonOk } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const LoginSchema = z.object({
   email: z.string().email("Enter a valid email address"),
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
   try {
     await connectToDatabase();
   } catch (err) {
-    console.error("[login] DB connection failed", err);
+    logSafeError("auth/login", err, { step: "db_connect" });
     return jsonError("Service temporarily unavailable. Please try again shortly.", 503);
   }
 

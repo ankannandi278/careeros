@@ -6,6 +6,7 @@ import Profile from "@/models/Profile";
 import { fetchGitHubProfile, GitHubApiError } from "@/lib/github";
 import { analyzeGitHubProfile } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const Schema_ = z.object({ username: z.string().min(1).optional() });
 
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
     githubData = await fetchGitHubProfile(username);
   } catch (err) {
     if (err instanceof GitHubApiError) return jsonError(err.message, err.status ?? 502);
-    console.error("[github/analyze] fetch failed", err);
+    logSafeError("github/analyze", err, { step: "fetch" });
     return jsonError("Failed to fetch GitHub data.", 502);
   }
 
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest) {
       })),
     });
   } catch (err) {
-    console.error("[github/analyze] AI failed", err);
+    logSafeError("github/analyze", err, { step: "ai_analysis" });
     return jsonError("AI analysis failed. Please try again.", 502);
   }
 

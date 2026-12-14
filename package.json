@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
+    "test:logging": "node --test tests/safe-log.test.mjs",
     "seed:demo": "tsx scripts/seed-demo.ts"
   },
   "dependencies": {

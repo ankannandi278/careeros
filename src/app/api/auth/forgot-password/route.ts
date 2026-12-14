@@ -32,10 +32,9 @@ export async function POST(request: NextRequest) {
 
   // TODO: wire up a transactional email provider (Resend, SendGrid, SES, etc.)
   // and email `${process.env.NEXT_PUBLIC_APP_URL}/reset-password?token=${rawToken}`
-  // to the user. Logging in dev so the flow is testable without email infra.
-  if (process.env.NODE_ENV !== "production") {
-    console.log(`[forgot-password] Reset link for ${user.email}: /reset-password?token=${rawToken}`);
-  }
+  // to the user.
+  // SECURITY: never log the raw token, the reset URL or the email address,
+  // in any environment. Deliver the link by email only.
 
   return jsonOk({ message: "If an account exists for this email, a reset link has been sent." });
 }

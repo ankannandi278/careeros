@@ -5,6 +5,7 @@ import Skill from "@/models/Skill";
 import Profile from "@/models/Profile";
 import { generateSkillGapReport } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const Schema_ = z.object({ targetRole: z.string().min(2).optional() });
 
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
   try {
     report = await generateSkillGapReport(profile.skills, targetRole);
   } catch (err) {
-    console.error("[skill-gap] AI failed", err);
+    logSafeError("skill-gap", err, { step: "ai_analysis" });
     return jsonError("AI analysis failed. Please try again.", 502);
   }
 

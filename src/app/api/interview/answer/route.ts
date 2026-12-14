@@ -5,6 +5,7 @@ import Interview from "@/models/Interview";
 import InterviewQuestion from "@/models/InterviewQuestion";
 import { evaluateInterviewAnswer, generateInterviewQuestion } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const MAX_QUESTIONS = 6;
 
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
       role: interview.role,
     });
   } catch (err) {
-    console.error("[interview/answer] evaluation failed", err);
+    logSafeError("interview/answer", err, { step: "evaluate" });
     return jsonError("AI evaluation failed. Please try again.", 502);
   }
 
@@ -77,7 +78,7 @@ export async function POST(request: NextRequest) {
       previousQuestions: answeredQuestions.map((q) => q.question),
     });
   } catch (err) {
-    console.error("[interview/answer] next question generation failed", err);
+    logSafeError("interview/answer", err, { step: "next_question" });
     return jsonError("AI generation failed. Please try again.", 502);
   }
 

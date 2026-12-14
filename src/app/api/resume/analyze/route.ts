@@ -5,6 +5,7 @@ import Resume from "@/models/Resume";
 import ResumeAnalysis from "@/models/ResumeAnalysis";
 import { generateImprovedResume } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const Schema_ = z.object({ analysisId: z.string().min(1) });
 
@@ -34,7 +35,7 @@ export async function POST(request: NextRequest) {
   try {
     improved = await generateImprovedResume(resume.extractedText, analysis);
   } catch (err) {
-    console.error("[resume/analyze] improved-version generation failed", err);
+    logSafeError("resume/analyze", err, { step: "improve" });
     return jsonError("AI generation failed. Please try again.", 502);
   }
 

@@ -5,6 +5,7 @@ import Roadmap from "@/models/Roadmap";
 import Profile from "@/models/Profile";
 import { generateRoadmap } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const Schema_ = z.object({ targetRole: z.string().min(2).optional() });
 
@@ -33,7 +34,7 @@ export async function POST(request: NextRequest) {
       targetRole,
     });
   } catch (err) {
-    console.error("[roadmap] AI failed", err);
+    logSafeError("roadmap", err, { step: "ai_generation" });
     return jsonError("AI generation failed. Please try again.", 502);
   }
 

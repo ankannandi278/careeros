@@ -10,6 +10,7 @@ import CareerScore from "@/models/CareerScore";
 import ChatHistory from "@/models/ChatHistory";
 import { askCareerAssistant } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const Schema_ = z.object({ message: z.string().min(1).max(2000) });
 const MAX_HISTORY_MESSAGES = 20;
@@ -74,7 +75,7 @@ export async function POST(request: NextRequest) {
   try {
     reply = await askCareerAssistant({ question: parsed.data.message, context, conversationHistory: history });
   } catch (err) {
-    console.error("[chat] AI failed", err);
+    logSafeError("chat", err, { step: "ai_reply" });
     return jsonError("AI response failed. Please try again.", 502);
   }
 

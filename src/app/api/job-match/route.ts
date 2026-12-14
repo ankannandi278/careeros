@@ -6,6 +6,7 @@ import JobMatch from "@/models/JobMatch";
 import Profile from "@/models/Profile";
 import { extractJobDescription, matchProfileToJob } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const Schema_ = z.object({ jobDescriptionText: z.string().min(50, "Paste the full job description (at least 50 characters).") });
 
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
     extracted = await extractJobDescription(parsed.data.jobDescriptionText);
     match = await matchProfileToJob(userSkills, extracted);
   } catch (err) {
-    console.error("[job-match] AI failed", err);
+    logSafeError("job-match", err, { step: "ai_analysis" });
     return jsonError("AI analysis failed. Please try again.", 502);
   }
 

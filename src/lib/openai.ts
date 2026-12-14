@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { logSafeError } from "@/lib/safe-log";
 
 const apiKey = process.env.GROQ_API_KEY;
 const model = process.env.GROQ_MODEL ?? "openai/gpt-oss-20b";
@@ -49,13 +50,7 @@ async function withRetry<T>(
 
       const status = error?.status;
 
-      console.error(
-        `[AI] Groq request failed - attempt ${attempt}/${maxAttempts}`,
-        {
-          status,
-          message: error?.message ?? String(error),
-        }
-      );
+      logSafeError("groq", error, { attempt, maxAttempts });
 
       // 429 = rate limit.
       // Do not repeatedly hammer the API.
@@ -152,19 +147,16 @@ async function completeJSON<T>(params: {
       try {
         return JSON.parse(raw) as T;
       } catch {
-        console.error("[AI] Invalid structured JSON returned by Groq:", raw);
+        console.error("[AI] Invalid structured JSON returned by Groq", {
+          responseLength: raw.length,
+        });
         throw new Error("AI model returned malformed JSON");
       }
     } catch (error: any) {
       const status = error?.status;
       const code = error?.code;
 
-      console.error("[AI] Structured output failed:", {
-        status,
-        code,
-        message: error?.message,
-        failed_generation: error?.error?.failed_generation,
-      });
+      logSafeError("groq", error, { mode: "json_schema" });
 
       // Only fallback for Groq JSON validation errors.
       if (status !== 400 || code !== "json_validate_failed") {
@@ -215,7 +207,9 @@ Do not add any text before or after the JSON.`,
   try {
     return JSON.parse(raw) as T;
   } catch {
-    console.error("[AI] Invalid JSON returned by Groq:", raw);
+    console.error("[AI] Invalid JSON returned by Groq", {
+      responseLength: raw.length,
+    });
     throw new Error("AI model returned malformed JSON");
   }
 }

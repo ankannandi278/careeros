@@ -4,6 +4,7 @@ import Profile from "@/models/Profile";
 import Skill from "@/models/Skill";
 import { generateProjectRecommendations } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 export async function POST() {
   const auth = await requireSession();
@@ -30,7 +31,7 @@ export async function POST() {
       missingSkills,
     });
   } catch (err) {
-    console.error("[project-lab/generate] AI failed", err);
+    logSafeError("project-lab/generate", err, { step: "ai_generation" });
     return jsonError("AI generation failed. Please try again.", 502);
   }
 

@@ -6,6 +6,7 @@ import InterviewQuestion from "@/models/InterviewQuestion";
 import Profile from "@/models/Profile";
 import { generateInterviewQuestion } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 const Schema_ = z.object({
   role: z.string().min(1).optional(),
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest) {
       previousQuestions: [],
     });
   } catch (err) {
-    console.error("[interview/start] AI failed", err);
+    logSafeError("interview/start", err, { step: "ai_question" });
     return jsonError("AI generation failed. Please try again.", 502);
   }
 

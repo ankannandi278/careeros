@@ -4,6 +4,7 @@ import JobMatch from "@/models/JobMatch";
 import GitHubAnalysis from "@/models/GitHubAnalysis";
 import { diagnoseShortlistingIssues } from "@/lib/openai";
 import { requireSession, jsonError, jsonOk, checkRateLimit, rateLimitResponse } from "@/lib/api-utils";
+import { logSafeError } from "@/lib/safe-log";
 
 export async function POST() {
   const auth = await requireSession();
@@ -32,7 +33,7 @@ export async function POST() {
       githubAnalysis: githubAnalysis ? (githubAnalysis as any) : undefined,
     });
   } catch (err) {
-    console.error("[shortlist-diagnosis] AI failed", err);
+    logSafeError("job-match/why-not-shortlisted", err, { step: "ai_analysis" });
     return jsonError("AI analysis failed. Please try again.", 502);
   }
 
