@@ -107,110 +107,84 @@ async function completeJSON<T>(params: {
 }): Promise<T> {
   const client = getClient();
 
-  // First attempt:
-  // Use strict Structured Outputs when a schema is provided.
+  const messages = [
+    { role: "system" as const, content: `${params.system}
+
+Return one valid JSON object only. Do not use markdown or code fences.` },
+    { role: "user" as const, content: params.user },
+  ];
+
+  async function request(responseFormat?: { type: "json_object" }): Promise<string> {
+    const completion = await withRetry(() =>
+     client.chat.completions.create({
+  model,
+  max_completion_tokens: 8192,
+  reasoning_effort: "low",
+  temperature: params.temperature ?? 0,
+        ...(responseFormat ? { response_format: responseFormat } : {}),
+        messages,
+      })
+    );
+    const content = completion.choices[0]?.message?.content;
+    if (!content?.trim()) throw new Error("Empty response from AI model");
+    return content;
+  }
+
+  function parse(raw: string): T {
+    // Tolerate models that wrap otherwise valid JSON in markdown fences or
+    // explanatory text, while still requiring a parseable JSON object.
+    const cleaned = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    const first = cleaned.indexOf("{");
+    const last = cleaned.lastIndexOf("}");
+    const candidate = first >= 0 && last > first ? cleaned.slice(first, last + 1) : cleaned;
+    try {
+      return JSON.parse(candidate) as T;
+    } catch {
+      console.error("[AI] Invalid JSON returned by Groq", { responseLength: raw.length });
+      throw new Error("AI model returned malformed JSON");
+    }
+  }
+
+  // Groq's strict JSON schema validation can reject otherwise supported model
+  // outputs. Use JSON object mode, then a plain completion as a final fallback.
   if (params.schema) {
     try {
       const completion = await withRetry(() =>
-        client.chat.completions.create({
-          model,
-          temperature: params.temperature ?? 0,
-
-          response_format: {
-            type: "json_schema",
+       client.chat.completions.create({
+  model,
+  max_completion_tokens: 8192,
+  reasoning_effort: "low",
+  temperature: params.temperature ?? 0,
+  response_format: {
+    type: "json_schema",
             json_schema: {
               name: params.schemaName ?? "response",
               strict: true,
               schema: params.schema,
             },
           },
-
-          messages: [
-            {
-              role: "system",
-              content: params.system,
-            },
-            {
-              role: "user",
-              content: params.user,
-            },
-          ],
+          messages,
         })
       );
-
-      const raw = completion.choices[0]?.message?.content;
-
-      if (!raw) {
-        throw new Error("Empty response from AI model");
-      }
-
-      try {
-        return JSON.parse(raw) as T;
-      } catch {
-        console.error("[AI] Invalid structured JSON returned by Groq", {
-          responseLength: raw.length,
-        });
-        throw new Error("AI model returned malformed JSON");
-      }
+      const content = completion.choices[0]?.message?.content;
+      if (!content?.trim()) throw new Error("Empty response from AI model");
+      return parse(content);
     } catch (error: any) {
-      const status = error?.status;
-      const code = error?.code;
-
       logSafeError("groq", error, { mode: "json_schema" });
-
-      // Only fallback for Groq JSON validation errors.
-      if (status !== 400 || code !== "json_validate_failed") {
-        throw error;
-      }
-
-      console.warn(
-        "[AI] Falling back to JSON Object Mode after schema validation failure."
-      );
+      if (error?.status !== 400) throw error;
+      console.warn("[AI] Structured output rejected; falling back to JSON object mode.");
     }
   }
 
-  // Fallback / normal JSON mode
-  const completion = await withRetry(() =>
-    client.chat.completions.create({
-      model,
-      temperature: params.temperature ?? 0,
-
-      response_format: {
-        type: "json_object",
-      },
-
-      messages: [
-        {
-          role: "system",
-          content: `${params.system}
-
-IMPORTANT:
-Return ONLY valid JSON.
-Do not use markdown.
-Do not wrap the JSON in code fences.
-Do not add any text before or after the JSON.`,
-        },
-        {
-          role: "user",
-          content: params.user,
-        },
-      ],
-    })
-  );
-
-  const raw = completion.choices[0]?.message?.content;
-
-  if (!raw) {
-    throw new Error("Empty response from AI model");
-  }
-
   try {
-    return JSON.parse(raw) as T;
-  } catch {
-    console.error("[AI] Invalid JSON returned by Groq", {
-      responseLength: raw.length,
-    });
-    throw new Error("AI model returned malformed JSON");
+    return parse(await request({ type: "json_object" }));
+  } catch (error: any) {
+    logSafeError("groq", error, { mode: "json_object" });
+    // Some model/provider combinations reject response_format itself. Retry
+    // once without it; parsing still enforces a JSON response.
+    if (error?.status !== 400) throw error;
+    console.warn("[AI] JSON object mode rejected; falling back to prompt-constrained JSON.");
+    return parse(await request());
   }
 }
 
@@ -823,6 +797,7 @@ export async function generateProjectRecommendations(input: {
   targetRole: string;
   currentSkills: string[];
   missingSkills: string[];
+  existingTitles?: string[];
   count?: number;
 }): Promise<{
   projects: ProjectRecommendationResult[];
@@ -852,6 +827,9 @@ Return STRICT JSON:
 }
 
 Generate ${input.count ?? 4} distinct projects.
+Do not repeat or closely imitate any title in the excluded list.
+Each project must solve a meaningfully different problem and showcase a
+different combination of features. Avoid superficial title variations.
 `,
 
     user: JSON.stringify(input),

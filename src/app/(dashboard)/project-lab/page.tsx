@@ -35,7 +35,16 @@ export default function ProjectLabPage() {
   useEffect(() => {
     fetch("/api/project-lab")
       .then((r) => r.json())
-      .then((data) => setProjects(data.projects ?? []))
+      .then((data) => {
+        const seen = new Set<string>();
+        const unique = (data.projects ?? []).filter((project: Project) => {
+          const key = project.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        setProjects(unique);
+      })
       .finally(() => setLoading(false));
   }, []);
 
@@ -49,7 +58,16 @@ export default function ProjectLabPage() {
         setError(data.error ?? "Failed to generate projects.");
         return;
       }
-      setProjects([...data.projects, ...projects]);
+      setProjects((current) => {
+        const seen = new Set(current.map((p) => p.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()));
+        const incoming = (data.projects ?? []).filter((p: Project) => {
+          const key = p.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+          if (!key || seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        return [...incoming, ...current];
+      });
     } catch {
       setError("Something went wrong. Please try again.");
     } finally {
@@ -65,7 +83,7 @@ export default function ProjectLabPage() {
       body: JSON.stringify({ projectId: project._id }),
     });
     if (res.ok) {
-      setProjects(projects.map((p) => (p._id === project._id ? { ...p, addedToRoadmap: true } : p)));
+      setProjects((current) => current.map((p) => (p._id === project._id ? { ...p, addedToRoadmap: true } : p)));
     }
     setAddingId(null);
   }

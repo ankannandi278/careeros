@@ -10,5 +10,15 @@ export async function GET() {
   const projects = await ProjectRecommendation.find({ user: auth.session.userId })
     .sort({ createdAt: -1 })
     .lean();
-  return jsonOk({ projects });
+
+  // Hide legacy duplicates without deleting historical database records.
+  const seen = new Set<string>();
+  const uniqueProjects = projects.filter((project) => {
+    const key = project.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  return jsonOk({ projects: uniqueProjects });
 }
